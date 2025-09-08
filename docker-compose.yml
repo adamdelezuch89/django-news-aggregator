@@ -1,0 +1,27 @@
+services:
+  litellm:
+    image: ghcr.io/berriai/litellm:main-v1.76.1-nightly
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
+      - LITELLM_API_KEY=${LITELLM_MASTER_KEY}
+      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${LITELLM_DB}
+    ports:
+      - "${LITELLM_UI_PORT}:4000"
+    volumes:
+      - ./backend/litellm-config/config.yaml:/app/config.yaml
+    command: ["--config", "/app/config.yaml"]
+    env_file:
+      - ./backend/.env
+    depends_on:
+      - db
+
+  browserless:
+    image: ghcr.io/browserless/chromium:latest
+    ports:
+      - "${BROWSERLESS_EXTERNAL_PORT}:3000"
+    restart: unless-stopped
+    environment:
+      - CONNECTION_TIMEOUT=-1 
+      - TIMEOUT=30000
+      - DEBUG=-*
