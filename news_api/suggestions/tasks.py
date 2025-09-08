@@ -20,7 +20,8 @@ from .exceptions import (
     FeedParsingError,
     MissingConfigurationError
 )
-from utils.http import safe_rss_fetch, validate_domain_is_public, SSRFValidationException, ContentTooLargeException
+# POPRAWKA: Zmieniono import, aby używać nowej funkcji `resolve_and_validate_ip`
+from utils.http import safe_rss_fetch, resolve_and_validate_ip, SSRFValidationException, ContentTooLargeException
 
 logger = logging.getLogger(__name__)
 
@@ -122,7 +123,9 @@ def _resolve_and_deduplicate_urls(urls: List[str]) -> List[str]:
 def _discover_rss_feeds(domain: str, user_rss_url: Optional[str]) -> List[str]:
     logger.info(f"Rozpoczynanie odkrywania kanałów RSS dla domeny: '{domain}'")
     try:
-        validate_domain_is_public(domain)
+        # POPRAWKA: Użycie nowej, poprawnej nazwy funkcji do walidacji domeny.
+        # W tym miejscu interesuje nas tylko, czy funkcja przejdzie bez wyjątku.
+        resolve_and_validate_ip(domain)
     except SSRFValidationException as e:
         logger.error(f"Walidacja domeny '{domain}' nie powiodła się: {e}")
         raise RSSDiscoveryError(f"Domena '{domain}' nie jest publiczna lub nieosiągalna: {e}")

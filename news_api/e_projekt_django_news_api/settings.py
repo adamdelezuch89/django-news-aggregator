@@ -25,6 +25,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/4.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
+# W środowisku produkcyjnym ta wartość MUSI być ustawiona jako zmienna środowiskowa.
+# Domyślny fallback jest niebezpieczny dla produkcji (zmienia się przy każdym restarcie).
 SECRET_KEY = os.getenv('SECRET_KEY', get_random_secret_key())
 
 # SECURITY WARNING: don't run with debug turned on in production!
@@ -236,3 +238,19 @@ LOGGING = {
 
 # Import-Export settings
 IMPORT_EXPORT_USE_TRANSACTIONS = True
+
+# --- PRODUCTION SECURITY SETTINGS ---
+# Te ustawienia zostaną aktywowane, gdy DEBUG=False
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 31536000  # 1 rok
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    # Upewnij się, że Twój Ingress Controller poprawnie obsługuje to przekierowanie
+    # lub sam je realizuje.
+    SECURE_SSL_REDIRECT = os.getenv('SECURE_SSL_REDIRECT', 'True').lower() in ('true', '1', 'yes')
+
+    # Dodatkowe zabezpieczenie: Używaj tylko HTTPS
+    # Ta opcja wymaga, aby Ingress poprawnie ustawiał nagłówek X-Forwarded-Proto
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')

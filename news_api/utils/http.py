@@ -20,13 +20,15 @@ class ContentTooLargeException(Exception):
     pass
 
 
-def validate_domain_is_public(hostname: str):
+def resolve_and_validate_ip(hostname: str):
     """
     Sprawdza, czy hostname rozwiązuje się na publiczny adres IP.
-    Rzuca SSRFValidationException w przypadku błędu.
+    Rzuca SSRFValidationException w przypadku błędu. Nie zwraca nic,
+    służy tylko do walidacji.
     """
     try:
-        ip = ip_address(socket.gethostbyname(hostname))
+        ip_str = socket.gethostbyname(hostname)
+        ip = ip_address(ip_str)
         if not ip.is_global:
             raise SSRFValidationException(f"Address '{hostname}' resolves to a non-global IP: {ip}")
     except socket.gaierror:
@@ -46,10 +48,14 @@ def safe_rss_fetch(url: str, remaining_redirects: int = MAX_REDIRECTS) -> bytes:
         if parsed_url.scheme not in ('http', 'https'):
             raise SSRFValidationException(f"Invalid URL scheme: {parsed_url.scheme}")
 
-        validate_domain_is_public(parsed_url.hostname)
+        # KROK 1: Zwaliduj, czy domena wskazuje na publiczny adres IP.
+        # To jest nasza główna ochrona przed SSRF. Robimy to tuż przed zapytaniem.
+        resolve_and_validate_ip(parsed_url.hostname)
 
         headers = {'User-Agent': settings.RSS_DISCOVERY_USER_AGENT}
         
+        # KROK 2: Wykonaj zapytanie na oryginalny URL (z nazwą domeny),
+        # aby zapewnić poprawne działanie SNI dla HTTPS.
         with requests.get(
             url,
             stream=True,
@@ -60,6 +66,7 @@ def safe_rss_fetch(url: str, remaining_redirects: int = MAX_REDIRECTS) -> bytes:
             
             if response.is_redirect:
                 next_url = response.headers['Location']
+                # Ważne: walidacja musi być wykonana ponownie dla nowej lokalizacji
                 return safe_rss_fetch(next_url, remaining_redirects - 1)
             
             response.raise_for_status()
