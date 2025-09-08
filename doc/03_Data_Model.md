@@ -48,6 +48,7 @@
 | `domain` | `CharField(255)` | Sugerowana domena. |
 | `rss_url` | `URLField(max_length=2048)` (nullable) | Opcjonalny, bezpośredni URL do kanału RSS podany przez użytkownika. |
 | `user_notes` | `TextField` (nullable) | Opcjonalne notatki od użytkownika. |
+| `notes` | `TextField` (nullable) | Wewnętrzne notatki systemowe, np. o błędach krytycznych w procesie weryfikacji. |
 | `status` | `CharField(20)` | Status weryfikacji ('pending', 'processing', 'processed', 'error', 'not_found'). |
 | `processed_by_id` | `ForeignKey` (nullable) | Użytkownik, który zainicjował proces. |
 | `created_at` | `DateTimeField` | Znacznik czasu utworzenia. |

@@ -1,3 +1,4 @@
+import logging
 from django.contrib import admin, messages
 from django.urls import path, reverse
 from django.http import HttpResponseRedirect
@@ -7,6 +8,7 @@ from .models import Source
 from .resources import SourceResource
 from .tasks import fetch_articles_from_source, check_all_active_sources
 
+logger = logging.getLogger(__name__)
 
 @admin.register(Source)
 class SourceAdmin(ImportExportModelAdmin):
@@ -15,7 +17,6 @@ class SourceAdmin(ImportExportModelAdmin):
     list_filter = ('source_type', 'is_active', 'language')
     search_fields = ('name', 'url')
     ordering = ('name',)
-    # ZMIANA: Dodanie szablonu i akcji masowych
     change_list_template = "admin/sources/source/change_list.html"
     actions = ['activate_selected', 'deactivate_selected']
 
@@ -28,7 +29,6 @@ class SourceAdmin(ImportExportModelAdmin):
                 self.admin_site.admin_view(self.check_source_view),
                 name='source-check'
             ),
-            # NOWY URL: Dodanie ścieżki dla akcji globalnej
             path(
                 'check-all/',
                 self.admin_site.admin_view(self.check_all_sources_view),
@@ -42,6 +42,7 @@ class SourceAdmin(ImportExportModelAdmin):
         try:
             source = Source.objects.get(id=source_id)
             task = fetch_articles_from_source.delay(source_id)
+            logger.info(f"Administrator '{request.user.username}' ręcznie uruchomił sprawdzanie źródła: '{source.name}' (ID: {source_id}). Task ID: {task.id}")
             self.message_user(
                 request,
                 f'Rozpoczęto sprawdzanie źródła "{source.name}". Task ID: {task.id}',
@@ -54,7 +55,6 @@ class SourceAdmin(ImportExportModelAdmin):
         
         return HttpResponseRedirect(reverse('admin:sources_source_changelist'))
 
-    # NOWY WIDOK: Logika dla globalnego przycisku
     def check_all_sources_view(self, request):
         """Uruchamia globalne zadanie sprawdzania wszystkich aktywnych źródeł."""
         try:
@@ -64,6 +64,7 @@ class SourceAdmin(ImportExportModelAdmin):
                 return HttpResponseRedirect(reverse('admin:sources_source_changelist'))
             
             task = check_all_active_sources.delay()
+            logger.info(f"Administrator '{request.user.username}' ręcznie uruchomił sprawdzanie wszystkich {active_count} aktywnych źródeł. Task ID: {task.id}")
             self.message_user(
                 request,
                 f'Rozpoczęto sprawdzanie {active_count} aktywnych źródeł. Task ID: {task.id}',
@@ -86,7 +87,6 @@ class SourceAdmin(ImportExportModelAdmin):
             )
         return "—"
 
-    # NOWE AKCJE MASOWE: Metody do aktywacji i deaktywacji
     @admin.action(description='Aktywuj zaznaczone źródła')
     def activate_selected(self, request, queryset):
         updated = queryset.update(is_active=True)

@@ -8,6 +8,13 @@ class Source(models.Model):
 
     name = models.CharField(max_length=255)
     url = models.URLField(max_length=2048)
+    # NOWE POLE: Dedykowane, indeksowane pole dla domeny.
+    # Umożliwia znacznie wydajniejsze i bezpieczniejsze filtrowanie w API.
+    domain = models.CharField(
+        max_length=255, 
+        db_index=True,
+        help_text="The domain name of the source, extracted from the URL."
+    )
     icon_url = models.URLField(max_length=2048, null=True, blank=True)
     source_type = models.CharField(max_length=50, choices=SourceType.choices)
     config = models.JSONField()

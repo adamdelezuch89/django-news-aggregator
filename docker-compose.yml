@@ -5,8 +5,6 @@ services:
     image: postgres:15
     volumes:
       - postgres_data:/var/lib/postgresql/data/
-    ports:
-      - "5432:5432"
     environment:
       - POSTGRES_DB=${POSTGRES_DB}
       - POSTGRES_USER=${POSTGRES_USER}
@@ -29,6 +27,10 @@ services:
     depends_on:
       - db
       - redis
+      # POPRAWKA: Dodano jawną zależność od usługi litellm.
+      # Gwarantuje to, że kontener api zostanie uruchomiony dopiero
+      # po uruchomieniu kontenera litellm.
+      - litellm
 
   worker:
     build: ./news_api
@@ -42,6 +44,10 @@ services:
     depends_on:
       - redis
       - db
+      # POPRAWKA: Dodano jawną zależność od usługi litellm.
+      # Rozwiązuje to problem "Connection refused", zapewniając,
+      # że worker uruchomi się dopiero po starcie kontenera litellm.
+      - litellm
 
   beat:
     build: ./news_api
@@ -76,7 +82,7 @@ services:
       - "${BROWSERLESS_EXTERNAL_PORT}:3000"
     restart: unless-stopped
     environment:
-      - CONNECTION_TIMEOUT=-1
+      - CONNECTION_TIMEOUT=120000
       - TIMEOUT=30000
       - DEBUG=-*
 

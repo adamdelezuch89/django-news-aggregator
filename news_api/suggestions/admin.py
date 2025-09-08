@@ -1,4 +1,5 @@
 import json
+import logging
 from django.contrib import admin, messages
 from django.db import transaction
 from django.http import HttpResponseRedirect
@@ -15,6 +16,7 @@ from sources.models import Source
 from .tasks import verify_suggestion_task
 from .resources import BlockedDomainResource
 
+logger = logging.getLogger(__name__)
 
 @admin.register(BlockedDomain)
 class BlockedDomainAdmin(ImportExportModelAdmin):
@@ -111,6 +113,7 @@ class SourceSuggestionAdmin(admin.ModelAdmin):
     def verify_suggestion_view(self, request, pk):
         suggestion = get_object_or_404(SourceSuggestion, pk=pk)
         verify_suggestion_task.delay(suggestion.id)
+        logger.info(f"Administrator '{request.user.username}' ręcznie uruchomił weryfikację sugestii dla domeny: '{suggestion.domain}' (ID: {pk}).")
         self.message_user(request, f'Weryfikacja dla "{suggestion.domain}" uruchomiona w tle.', messages.INFO)
         return HttpResponseRedirect(reverse('admin:suggestions_sourcesuggestion_changelist'))
     
@@ -121,6 +124,7 @@ class SourceSuggestionAdmin(admin.ModelAdmin):
                 BlockedDomain.objects.get_or_create(domain=suggestion.domain, defaults={'reason': f'Odrzucone przez {request.user.username}', 'blocked_by': request.user})
                 domain = suggestion.domain
                 suggestion.delete()
+                logger.info(f"Administrator '{request.user.username}' odrzucił i zablokował sugestię dla domeny: '{domain}'.")
                 self.message_user(request, f'Sugestia dla "{domain}" została odrzucona i zablokowana.', messages.SUCCESS)
         except Exception as e:
             self.message_user(request, f'Wystąpił błąd: {e}', messages.ERROR)
@@ -167,8 +171,9 @@ class SourceSuggestionAdmin(admin.ModelAdmin):
                                 Source.objects.create(
                                     name=form.cleaned_data['name'],
                                     url=f"https://{suggestion.domain}",
+                                    domain=suggestion.domain,
                                     source_type=Source.SourceType.RSS,
-                                    language=form.cleaned_data['language'], # <-- Odczytujemy język z formularza
+                                    language=form.cleaned_data['language'],
                                     is_active=True,
                                     config={
                                         'rss_url': feed_url,
@@ -177,13 +182,13 @@ class SourceSuggestionAdmin(admin.ModelAdmin):
                                 )
                                 created_count += 1
                         
+                        logger.info(f"Administrator '{request.user.username}' utworzył {created_count} nowych źródeł z sugestii dla domeny: '{suggestion.domain}'.")
                         suggestion.delete()
                         self.message_user(request, f'Utworzono {created_count} nowych źródeł.', messages.SUCCESS)
                         return HttpResponseRedirect(reverse('admin:sources_source_changelist'))
                 except Exception as e:
                     self.message_user(request, f'Wystąpił błąd podczas tworzenia źródeł: {e}', messages.ERROR)
         else:
-            # Wypełniamy formularz danymi z feeda, w tym językiem
             initial = [{
                 'suggested_feed_id': f.id, 
                 'name': f.title or suggestion.domain, 

@@ -62,8 +62,8 @@ Endpoint do pobierania zebranych i przetworzonych treści.
     *   `page` (opcjonalny, integer): Numer strony.
     *   `page_size` (opcjonalny, integer): Liczba wyników na stronę.
     *   `source_id` (opcjonalny, integer): Filtruje wyniki, zwracając tylko artykuły z konkretnego źródła.
-    *   `from` (opcjonalny, datetime): Filtruje wyniki, zwracając tylko artykuły opublikowane po podanej dacie i czasie (format ISO 8601, np. `2025-09-08T00:00:00Z`).
-    *   `to` (opcjonalny, datetime): Filtruje wyniki, zwracając tylko artykuły opublikowane przed podaną datą i czasem (format ISO 8601, np. `2025-09-08T23:59:59Z`).
+    *   `from_date` (opcjonalny, datetime): Filtruje wyniki, zwracając tylko artykuły opublikowane po podanej dacie i czasie (format ISO 8601, np. `2025-09-08T00:00:00Z`).
+    *   `to_date` (opcjonalny, datetime): Filtruje wyniki, zwracając tylko artykuły opublikowane przed podaną datą i czasem (format ISO 8601, np. `2025-09-08T23:59:59Z`).
     *   `language` (opcjonalny, string): Filtruje artykuły po kodzie języka **ich źródła** (np. `pl`, `en`).
     *   `domains` (opcjonalny, string): Filtruje artykuły do listy domen oddzielonych przecinkami (np. `example.com,example.org`).
     *   `sortBy` (opcjonalny, string): Określa porządek sortowania. Dostępne wartości: `publishedAt_desc` (domyślnie), `publishedAt_asc`.

@@ -1,9 +1,10 @@
+import logging
 from rest_framework import generics, status
-from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from .models import SourceSuggestion
 from .serializers import SourceSuggestionCreateSerializer
 
+logger = logging.getLogger(__name__)
 
 class SourceSuggestionCreateView(generics.CreateAPIView):
     """
@@ -14,17 +15,19 @@ class SourceSuggestionCreateView(generics.CreateAPIView):
     """
     queryset = SourceSuggestion.objects.all()
     serializer_class = SourceSuggestionCreateSerializer
-    # Authentication would be handled by a dedicated class or middleware checking API keys.
-    permission_classes = [AllowAny] 
     
     def create(self, request, *args, **kwargs):
-        """Override create to provide a structured response matching the documentation."""
+        """Override create to provide a structured response and log the event."""
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         self.perform_create(serializer)
         headers = self.get_success_headers(serializer.data)
         
         instance = serializer.instance
+        
+        # Logowanie kluczowego zdarzenia
+        logger.info(f"Utworzono nową sugestię (ID: {instance.id}) dla domeny: '{instance.domain}' poprzez API.")
+
         response_data = {
             "id": instance.id,
             "domain": instance.domain,

@@ -45,6 +45,9 @@ INSTALLED_APPS = [
     
     # Aplikacje firm trzecich
     'rest_framework',
+    'rest_framework_api_key',
+    'django_filters',
+    'drf_spectacular',
     'import_export',
 
     # Aplikacje lokalne
@@ -140,6 +143,34 @@ STATIC_URL = 'static/'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+# --- Django REST Framework Configuration ---
+REST_FRAMEWORK = {
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework_api_key.permissions.HasAPIKey',
+    ],
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 20,
+    'DEFAULT_FILTER_BACKENDS': ['django_filters.rest_framework.DjangoFilterBackend'],
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+}
+
+# --- drf-spectacular Configuration ---
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'Silnik Agregacji Newsów API',
+    'DESCRIPTION': 'Oficjalna dokumentacja REST API dla backendu aplikacji "Silnik Agregacji Newsów".',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'SWAGGER_UI_SETTINGS': {
+        'deepLinking': True,
+        'persistAuthorization': True,
+        'displayOperationId': True,
+    },
+    'SECURITY': [{
+        'apiKey': []
+    }],
+}
+
+
 # Celery Configuration
 CELERY_BROKER_URL = os.getenv('CELERY_BROKER_URL', 'redis://redis:6379/0')
 CELERY_RESULT_BACKEND = os.getenv('CELERY_RESULT_BACKEND', 'redis://redis:6379/0')
@@ -194,7 +225,11 @@ LOGGING = {
         # Główny logger dla wszystkich Twoich aplikacji
         '': {
             'handlers': ['console'],
-            'level': os.getenv('DJANGO_LOG_LEVEL', 'DEBUG'), # ZMIANA: Z INFO na DEBUG
+            # POPRAWKA: Zmieniono domyślny poziom logowania z DEBUG na INFO.
+            # Zapobiega to wyciekowi wrażliwych informacji (np. zapytań SQL)
+            # w środowisku produkcyjnym. Poziom DEBUG można włączyć
+            # jawnie za pomocą zmiennej środowiskowej.
+            'level': os.getenv('DJANGO_LOG_LEVEL', 'INFO'),
         },
     },
 }

@@ -20,7 +20,6 @@ from .exceptions import (
     FeedParsingError,
     MissingConfigurationError
 )
-# ZMIANA: Import nowych zabezpieczeń
 from utils.http import safe_rss_fetch, validate_domain_is_public, SSRFValidationException, ContentTooLargeException
 
 logger = logging.getLogger(__name__)
@@ -34,7 +33,7 @@ def _load_prompt_template(filename: str) -> Template:
         with open(prompt_path, 'r', encoding='utf-8') as file:
             return Template(file.read())
     except FileNotFoundError:
-        logger.error(f"Prompt template not found: {prompt_path}")
+        logger.error(f"Krytyczny błąd: Nie znaleziono szablonu promptu: {prompt_path}")
         raise
 
 def _verify_required_settings():
@@ -69,26 +68,21 @@ def _call_litellm_api(prompt: str) -> Dict:
             response.raise_for_status()
             result = response.json()
 
-            content = ""
-            choices = result.get("choices")
-            if choices and isinstance(choices, list) and len(choices) > 0:
-                choice = choices[0]
-                if choice and isinstance(choice, dict):
-                    content = choice.get("message", {}).get("content", "")
+            content_str = result.get("choices", [{}])[0].get("message", {}).get("content", "")
+            if not content_str:
+                raise LLMInvalidResponseFormat("Odpowiedź LLM nie zawiera klucza 'content' lub ma nieprawidłową strukturę.")
             
-            if not content:
-                raise LLMInvalidResponseFormat("LLM response is missing 'content' or has an invalid structure.")
+            return json.loads(content_str)
             
-            return json.loads(content)
         except json.JSONDecodeError as e:
-            logger.warning(f"LLM returned invalid JSON (attempt {attempt+1}): {content}")
+            logger.warning(f"LLM zwrócił nieprawidłowy JSON (próba {attempt+1})")
             if attempt == settings.LITELLM_MAX_RETRIES:
-                raise LLMInvalidResponseFormat(f"Invalid JSON in LLM response: {e}")
+                raise LLMInvalidResponseFormat(f"Nieprawidłowy JSON w odpowiedzi LLM: {e}")
         except RequestException as e:
-            logger.warning(f"Request error with LiteLLM API (attempt {attempt+1}): {e}")
+            logger.warning(f"Błąd zapytania do API LiteLLM (próba {attempt+1}): {e}")
             if attempt == settings.LITELLM_MAX_RETRIES:
-                raise LLMRequestFailed(f"Request error with LiteLLM API after retries: {e}")
-    raise LLMRequestFailed("LiteLLM call failed after all retries.")
+                raise LLMRequestFailed(f"Błąd zapytania do API LiteLLM po wszystkich próbach: {e}")
+    raise LLMRequestFailed("Wywołanie LiteLLM nie powiodło się po wszystkich próbach.")
 
 
 def _fetch_html_with_browserless(url: str) -> str:
@@ -96,10 +90,7 @@ def _fetch_html_with_browserless(url: str) -> str:
     timeout = settings.RSS_DISCOVERY_TIMEOUT
     payload = {
         'url': url, 
-        'gotoOptions': {
-            'waitUntil': settings.BROWSERLESS_WAIT_UNTIL, 
-            'timeout': timeout * 1000
-        }
+        'gotoOptions': { 'waitUntil': settings.BROWSERLESS_WAIT_UNTIL, 'timeout': timeout * 1000 }
     }
     try:
         response = requests.post(
@@ -110,14 +101,13 @@ def _fetch_html_with_browserless(url: str) -> str:
         response.raise_for_status()
         return response.text
     except RequestException as e:
-        raise BrowserlessRequestFailed(f"Request error with Browserless for {url}: {e}") from e
+        logger.error(f"Błąd zapytania do Browserless dla {url}: {e}")
+        raise BrowserlessRequestFailed(f"Błąd zapytania do Browserless dla {url}: {e}") from e
 
 def _resolve_and_deduplicate_urls(urls: List[str]) -> List[str]:
     canonical_urls: Dict[str, str] = {}
     for url in urls:
         try:
-            # Używamy HEAD, ponieważ jest lżejsze, ale wciąż jest to zapytanie sieciowe.
-            # Walidacja domeny odbywa się wcześniej, w _discover_rss_feeds.
             response = requests.head(url, timeout=settings.RSS_DISCOVERY_TIMEOUT, allow_redirects=True, headers={'User-Agent': settings.RSS_DISCOVERY_USER_AGENT})
             canonical_url = response.url
             if canonical_url not in canonical_urls.values():
@@ -130,11 +120,12 @@ def _resolve_and_deduplicate_urls(urls: List[str]) -> List[str]:
 # --- Core Logic ---
 
 def _discover_rss_feeds(domain: str, user_rss_url: Optional[str]) -> List[str]:
-    # ZMIANA: Walidacja domeny PRZED jakimkolwiek zapytaniem sieciowym
+    logger.info(f"Rozpoczynanie odkrywania kanałów RSS dla domeny: '{domain}'")
     try:
         validate_domain_is_public(domain)
     except SSRFValidationException as e:
-        raise RSSDiscoveryError(f"Domain validation failed for '{domain}': {e}")
+        logger.error(f"Walidacja domeny '{domain}' nie powiodła się: {e}")
+        raise RSSDiscoveryError(f"Domena '{domain}' nie jest publiczna lub nieosiągalna: {e}")
 
     potential_feeds: Set[str] = set()
     base_url = f"https://{domain}"
@@ -142,82 +133,133 @@ def _discover_rss_feeds(domain: str, user_rss_url: Optional[str]) -> List[str]:
         potential_feeds.add(user_rss_url)
 
     for path in settings.RSS_COMMON_PATHS:
+        full_url = urljoin(base_url, path)
         try:
-            response = requests.head(urljoin(base_url, path), timeout=5, allow_redirects=True, headers={'User-Agent': settings.RSS_DISCOVERY_USER_AGENT})
+            response = requests.head(full_url, timeout=5, allow_redirects=True, headers={'User-Agent': settings.RSS_DISCOVERY_USER_AGENT})
             if response.status_code == 200:
+                logger.info(f"Znaleziono potencjalny kanał na popularnej ścieżce: {response.url}")
                 potential_feeds.add(response.url)
         except RequestException:
             continue
     
-    html_content = _fetch_html_with_browserless(base_url)
-    soup = BeautifulSoup(html_content, 'html.parser')
-    for tag in soup.find_all('link', {'rel': 'alternate', 'type': ['application/rss+xml', 'application/atom+xml']}):
-        if href := tag.get('href'):
-            potential_feeds.add(urljoin(base_url, href))
+    try:
+        html_content = _fetch_html_with_browserless(base_url)
+        soup = BeautifulSoup(html_content, 'html.parser')
+        
+        for tag in soup.find_all('link', {'rel': 'alternate', 'type': ['application/rss+xml', 'application/atom+xml']}):
+            if href := tag.get('href'):
+                absolute_url = urljoin(base_url, href)
+                logger.info(f"Znaleziono potencjalny kanał z tagu <link> w HTML: {absolute_url}")
+                potential_feeds.add(absolute_url)
+    except BrowserlessRequestFailed as e:
+        logger.warning(f"Nie udało się pobrać strony głównej przez Browserless, pomijam analizę HTML: {e}")
     
+    if not potential_feeds:
+        logger.warning(f"Nie znaleziono żadnych potencjalnych kanałów RSS dla domeny '{domain}'.")
+        return []
+
     return _resolve_and_deduplicate_urls(list(potential_feeds))
 
 def _map_feed_structure_with_llm(parsed_feed) -> Dict:
-    entries_xml = ["<item>\n" + "\n".join([f"  <{k}>{v}</{k}>" for k, v in entry.items() if isinstance(v, str)]) + "\n</item>" for entry in parsed_feed.entries[:3]]
-    if not entries_xml:
-        raise FeedParsingError("Could not extract entries from feed to analyze.")
+    sample_entries = parsed_feed.entries[:3]
+    if not sample_entries:
+        raise FeedParsingError("Nie można wyekstrahować wpisów z kanału do analizy.")
+
+    allowed_keys = set(sample_entries[0].keys())
+    
+    keys_for_prompt = json.dumps(list(allowed_keys))
+    
+    def sanitize_entry(entry):
+        return {k: v for k, v in entry.items() if isinstance(v, (str, bool, int))}
+
+    json_samples_for_prompt = json.dumps([sanitize_entry(e) for e in sample_entries], indent=2, ensure_ascii=False)
 
     template = _load_prompt_template('map_feed_structure.txt')
-    prompt = template.substitute(feed_entries="\n\n".join(entries_xml))
+    prompt = template.substitute(
+        available_keys=keys_for_prompt,
+        feed_entries_json=json_samples_for_prompt
+    )
+    
     llm_response = _call_litellm_api(prompt)
 
     if "field_mappings" not in llm_response or "language" not in llm_response:
-        raise LLMInvalidResponseFormat("LLM response missing 'field_mappings' or 'language'.")
+        raise LLMInvalidResponseFormat("Odpowiedź LLM nie zawiera 'field_mappings' lub 'language'.")
+
+    lang_code = llm_response.get("language")
+    if not isinstance(lang_code, str) or len(lang_code) > 5:
+        raise LLMInvalidResponseFormat(f"Nieprawidłowy format kodu języka: {lang_code}")
+
+    mappings = llm_response.get("field_mappings")
+    if not isinstance(mappings, dict):
+        raise LLMInvalidResponseFormat("Mapowanie pól nie jest słownikiem.")
+
+    for field, key_from_llm in mappings.items():
+        if key_from_llm is not None and key_from_llm not in allowed_keys:
+            logger.error(
+                f"Walidacja odpowiedzi LLM NIE POWIODŁA SIĘ! "
+                f"LLM zwrócił klucz '{key_from_llm}' dla pola '{field}', którego nie ma w sparsowanych danych. "
+                f"Dozwolone klucze: {allowed_keys}"
+            )
+            raise LLMInvalidResponseFormat(
+                f"Walidacja nie powiodła się: LLM zwrócił klucz '{key_from_llm}' dla pola '{field}', "
+                f"który nie istnieje w sparsowanych wpisach."
+            )
     return llm_response
 
 def _validate_and_analyze_feeds(suggestion: SourceSuggestion, feeds: List[str]):
     for feed_url in feeds:
         feed = SuggestedFeed.objects.create(suggestion=suggestion, url=feed_url, status='in_progress')
+        logger.info(f"Rozpoczynanie analizy kanału: {feed_url} (dla sugestii ID: {suggestion.id})")
         try:
-            # ZMIANA: Bezpieczne pobieranie treści przed parsowaniem
             feed_content = safe_rss_fetch(feed_url)
             parsed = feedparser.parse(feed_content)
 
             if not parsed.version or not parsed.feed:
-                 raise FeedParsingError("URL does not point to a valid RSS/Atom feed (likely an HTML page).")
+                 raise FeedParsingError("URL nie wskazuje na poprawny kanał RSS/Atom (prawdopodobnie strona HTML).")
             
             if parsed.bozo and not isinstance(parsed.bozo_exception, CharacterEncodingOverride):
-                raise FeedParsingError(f"Malformed feed: {parsed.bozo_exception}")
+                raise FeedParsingError(f"Kanał jest źle sformatowany: {parsed.bozo_exception}")
 
             if not parsed.entries:
-                raise FeedParsingError("Feed contains no entries.")
+                raise FeedParsingError("Kanał nie zawiera żadnych wpisów.")
             
             analysis_result = _map_feed_structure_with_llm(parsed)
             feed.title = parsed.feed.get('title', 'No title')[:255]
             feed.field_mappings = analysis_result["field_mappings"]
             feed.language = analysis_result["language"]
             feed.status = 'valid'
+            logger.info(f"Kanał {feed_url} został pomyślnie zwalidowany.")
             
-        # ZMIANA: Rozszerzona obsługa błędów sieciowych i bezpieczeństwa
         except (SSRFValidationException, ContentTooLargeException, RequestException) as e:
-            feed.status = 'error'; feed.error_message = f"Network or security error: {e}"
+            feed.status = 'error'
+            feed.error_message = f"Błąd sieciowy lub bezpieczeństwa: {e}"
+            logger.warning(f"Analiza kanału {feed_url} nie powiodła się z powodu błędu sieciowego: {e}")
         except (FeedParsingError, LLMRequestFailed, LLMInvalidResponseFormat) as e:
-            feed.status = 'error'; feed.error_message = str(e)
+            feed.status = 'error'
+            feed.error_message = str(e)
+            logger.warning(f"Analiza kanału {feed_url} nie powiodła się z powodu błędu przetwarzania: {e}")
         except Exception as e:
-            feed.status = 'error'; feed.error_message = f"An unexpected error occurred: {e}"
+            feed.status = 'error'
+            feed.error_message = f"Wystąpił nieoczekiwany błąd: {e}"
+            logger.error(f"Nieoczekiwany błąd podczas analizy kanału {feed_url}: {e}", exc_info=True)
         finally:
             feed.save()
 
 def _deduplicate_feeds(suggestion: SourceSuggestion):
     valid_feeds = list(suggestion.feeds.filter(status='valid'))
-    if len(valid_feeds) <= 1: return
+    if len(valid_feeds) <= 1:
+        return
 
+    logger.info(f"Rozpoczynanie deduplikacji dla {len(valid_feeds)} ważnych kanałów.")
     signatures: Dict[int, Set[str]] = {}
     for feed in valid_feeds:
         try:
-            # ZMIANA: Bezpieczne pobieranie treści przed parsowaniem
             feed_content = safe_rss_fetch(feed.url)
             parsed = feedparser.parse(feed_content)
-
             if not parsed.bozo and parsed.entries:
                 signatures[feed.id] = {entry.get('link') or entry.get('guid') or entry.get('id') for entry in parsed.entries[:10]}
         except (SSRFValidationException, ContentTooLargeException, RequestException):
-            # Ignorujemy błędy sieciowe/bezpieczeństwa podczas deduplikacji, po prostu nie dodajemy sygnatury
+            logger.warning(f"Nie udało się pobrać kanału {feed.url} podczas tworzenia sygnatury do deduplikacji.")
             continue
         except Exception:
             continue
@@ -232,9 +274,10 @@ def _deduplicate_feeds(suggestion: SourceSuggestion):
             union = len(signature.union(other_signature))
             similarity = overlap / union if union > 0 else 0
             if similarity > settings.RSS_FEED_SIMILARITY_THRESHOLD:
+                logger.info(f"Znaleziono duplikat: kanał ID {other_id} jest podobny do {feed_id} (podobieństwo: {similarity:.2f}).")
                 dup_feed = SuggestedFeed.objects.get(id=other_id)
                 dup_feed.status = 'duplicate'
-                dup_feed.error_message = f'Duplicate of feed {feed_id}'
+                dup_feed.error_message = f'Duplikat kanału {feed_id}'
                 dup_feed.save()
                 processed_ids.add(other_id)
 
@@ -242,6 +285,7 @@ def _deduplicate_feeds(suggestion: SourceSuggestion):
 
 @shared_task(bind=True, name='suggestions.verify_suggestion_task', max_retries=3, default_retry_delay=120)
 def verify_suggestion_task(self, suggestion_id: int):
+    logger.info(f"Uruchomiono zadanie verify_suggestion_task dla sugestii ID: {suggestion_id}")
     try:
         _verify_required_settings()
         suggestion = SourceSuggestion.objects.get(id=suggestion_id)
@@ -250,7 +294,10 @@ def verify_suggestion_task(self, suggestion_id: int):
         
         potential_feeds = _discover_rss_feeds(suggestion.domain, suggestion.rss_url)
         if not potential_feeds:
-            suggestion.status = 'not_found'; suggestion.notes = 'No potential RSS feeds found.'; suggestion.save()
+            suggestion.status = 'not_found'
+            suggestion.notes = 'Nie znaleziono potencjalnych kanałów RSS.'
+            suggestion.save()
+            logger.warning(f"Zakończono zadanie dla sugestii {suggestion_id} - nie znaleziono żadnych kanałów.")
             return
 
         _validate_and_analyze_feeds(suggestion, potential_feeds)
@@ -261,25 +308,23 @@ def verify_suggestion_task(self, suggestion_id: int):
             suggestion.notes = ''
         else:
             suggestion.status = 'not_found'
-            if suggestion.feeds.filter(status='invalid').exists():
-                suggestion.notes = 'Found potential feeds, but none were valid XML feeds.'
-            elif suggestion.feeds.filter(status='error').exists():
-                 suggestion.notes = 'Found feeds, but all failed validation due to parsing or network errors.'
+            if suggestion.feeds.filter(status='error').exists():
+                 suggestion.notes = 'Znaleziono kanały, ale wszystkie zwróciły błąd podczas walidacji.'
             else:
-                 suggestion.notes = 'No usable RSS feeds found for this domain.'
-
+                 suggestion.notes = 'Nie znaleziono użytecznych kanałów RSS dla tej domeny.'
+        
         suggestion.save()
+        logger.info(f"Zakończono pomyślnie przetwarzanie sugestii {suggestion_id}. Ostateczny status: {suggestion.status}")
 
     except SourceSuggestion.DoesNotExist:
-        logger.error(f"SourceSuggestion with id {suggestion_id} does not exist.")
+        logger.error(f"Sugestia o ID {suggestion_id} nie istnieje.")
     except MissingConfigurationError as e:
-        logger.critical(f"Task failed due to missing configuration: {e}")
-        SourceSuggestion.objects.filter(id=suggestion_id).update(status='error', notes=f"Config error: {e}")
-    # ZMIANA: Obsługa błędu walidacji domeny
+        logger.critical(f"Zadanie nie powiodło się z powodu braku konfiguracji: {e}")
+        SourceSuggestion.objects.filter(id=suggestion_id).update(status='error', notes=f"Błąd konfiguracji: {e}")
     except RSSDiscoveryError as e:
-        logger.error(f"Could not process suggestion {suggestion_id} due to discovery error: {e}")
+        logger.error(f"Nie można przetworzyć sugestii {suggestion_id} z powodu błędu odkrywania: {e}")
         SourceSuggestion.objects.filter(id=suggestion_id).update(status='error', notes=str(e))
     except Exception as e:
-        logger.critical(f"A critical error occurred for suggestion {suggestion_id}: {e}", exc_info=True)
-        SourceSuggestion.objects.filter(id=suggestion_id).update(status='error', notes=f"Critical error: {e}")
+        logger.critical(f"Wystąpił krytyczny błąd dla sugestii {suggestion_id}: {e}", exc_info=True)
+        SourceSuggestion.objects.filter(id=suggestion_id).update(status='error', notes=f"Błąd krytyczny: {e}")
         self.retry(exc=e)

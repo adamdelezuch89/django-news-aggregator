@@ -1,5 +1,7 @@
 Django==5.2.6
 djangorestframework==3.16.1
+djangorestframework-api-key==3.1.0
+django-filter==25.1
 psycopg2-binary==2.9.10
 celery==5.5.3
 redis==6.4.0
@@ -10,3 +12,4 @@ beautifulsoup4==4.13.5
 python-dateutil==2.9.0.post0
 django-import-export==4.3.9
 ipaddress==1.0.23
+drf-spectacular==0.28.0
