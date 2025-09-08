@@ -20,6 +20,8 @@ from .exceptions import (
     FeedParsingError,
     MissingConfigurationError
 )
+# ZMIANA: Import nowych zabezpieczeń
+from utils.http import safe_rss_fetch, validate_domain_is_public, SSRFValidationException, ContentTooLargeException
 
 logger = logging.getLogger(__name__)
 
@@ -114,18 +116,26 @@ def _resolve_and_deduplicate_urls(urls: List[str]) -> List[str]:
     canonical_urls: Dict[str, str] = {}
     for url in urls:
         try:
+            # Używamy HEAD, ponieważ jest lżejsze, ale wciąż jest to zapytanie sieciowe.
+            # Walidacja domeny odbywa się wcześniej, w _discover_rss_feeds.
             response = requests.head(url, timeout=settings.RSS_DISCOVERY_TIMEOUT, allow_redirects=True, headers={'User-Agent': settings.RSS_DISCOVERY_USER_AGENT})
             canonical_url = response.url
             if canonical_url not in canonical_urls.values():
                 canonical_urls[url] = canonical_url
         except RequestException:
             if url not in canonical_urls.values():
-                canonical_urls[url] = url # Keep original if fails
+                canonical_urls[url] = url
     return list(canonical_urls.values())
 
 # --- Core Logic ---
 
 def _discover_rss_feeds(domain: str, user_rss_url: Optional[str]) -> List[str]:
+    # ZMIANA: Walidacja domeny PRZED jakimkolwiek zapytaniem sieciowym
+    try:
+        validate_domain_is_public(domain)
+    except SSRFValidationException as e:
+        raise RSSDiscoveryError(f"Domain validation failed for '{domain}': {e}")
+
     potential_feeds: Set[str] = set()
     base_url = f"https://{domain}"
     if user_rss_url:
@@ -164,39 +174,31 @@ def _validate_and_analyze_feeds(suggestion: SourceSuggestion, feeds: List[str]):
     for feed_url in feeds:
         feed = SuggestedFeed.objects.create(suggestion=suggestion, url=feed_url, status='in_progress')
         try:
-            # Użyj feedparser do pobrania i sparsowania kanału.
-            # Jest to bardziej niezawodne niż własne zapytania 'requests'.
-            parsed = feedparser.parse(feed_url, agent=settings.RSS_DISCOVERY_USER_AGENT)
+            # ZMIANA: Bezpieczne pobieranie treści przed parsowaniem
+            feed_content = safe_rss_fetch(feed_url)
+            parsed = feedparser.parse(feed_content)
 
-            # Sprawdzenie 1: Czy to jest prawidłowa struktura kanału?
-            # Jeśli feedparser nie znajdzie wersji ani obiektu 'feed', to prawdopodobnie strona HTML.
             if not parsed.version or not parsed.feed:
                  raise FeedParsingError("URL does not point to a valid RSS/Atom feed (likely an HTML page).")
             
-            # Sprawdzenie 2: Czy wystąpił błąd parsowania?
-            # Ignorujemy błędy kodowania znaków, bo często są to fałszywe alarmy.
             if parsed.bozo and not isinstance(parsed.bozo_exception, CharacterEncodingOverride):
                 raise FeedParsingError(f"Malformed feed: {parsed.bozo_exception}")
 
-            # Sprawdzenie 3: Czy kanał ma wpisy?
             if not parsed.entries:
                 raise FeedParsingError("Feed contains no entries.")
             
-            # Jeśli wszystko jest OK, kontynuuj analizę z LLM
             analysis_result = _map_feed_structure_with_llm(parsed)
             feed.title = parsed.feed.get('title', 'No title')[:255]
             feed.field_mappings = analysis_result["field_mappings"]
             feed.language = analysis_result["language"]
             feed.status = 'valid'
             
-        except RequestException as e:
-            # Błąd sieciowy podczas pobierania kanału (przechwycony przez feedparser)
-            feed.status = 'error'; feed.error_message = f"Network error fetching feed: {e}"
+        # ZMIANA: Rozszerzona obsługa błędów sieciowych i bezpieczeństwa
+        except (SSRFValidationException, ContentTooLargeException, RequestException) as e:
+            feed.status = 'error'; feed.error_message = f"Network or security error: {e}"
         except (FeedParsingError, LLMRequestFailed, LLMInvalidResponseFormat) as e:
-            # Błędy walidacji, parsowania lub komunikacji z LLM
             feed.status = 'error'; feed.error_message = str(e)
         except Exception as e:
-            # Inne, nieoczekiwane błędy
             feed.status = 'error'; feed.error_message = f"An unexpected error occurred: {e}"
         finally:
             feed.save()
@@ -208,9 +210,15 @@ def _deduplicate_feeds(suggestion: SourceSuggestion):
     signatures: Dict[int, Set[str]] = {}
     for feed in valid_feeds:
         try:
-            parsed = feedparser.parse(feed.url, agent=settings.RSS_DISCOVERY_USER_AGENT)
+            # ZMIANA: Bezpieczne pobieranie treści przed parsowaniem
+            feed_content = safe_rss_fetch(feed.url)
+            parsed = feedparser.parse(feed_content)
+
             if not parsed.bozo and parsed.entries:
                 signatures[feed.id] = {entry.get('link') or entry.get('guid') or entry.get('id') for entry in parsed.entries[:10]}
+        except (SSRFValidationException, ContentTooLargeException, RequestException):
+            # Ignorujemy błędy sieciowe/bezpieczeństwa podczas deduplikacji, po prostu nie dodajemy sygnatury
+            continue
         except Exception:
             continue
 
@@ -248,10 +256,9 @@ def verify_suggestion_task(self, suggestion_id: int):
         _validate_and_analyze_feeds(suggestion, potential_feeds)
         _deduplicate_feeds(suggestion)
         
-        # Logika zapisu finalnego statusu sugestii
         if suggestion.feeds.filter(status='valid').exists():
             suggestion.status = 'processed'
-            suggestion.notes = '' # Czysty status, bo są poprawne kanały
+            suggestion.notes = ''
         else:
             suggestion.status = 'not_found'
             if suggestion.feeds.filter(status='invalid').exists():
@@ -268,6 +275,10 @@ def verify_suggestion_task(self, suggestion_id: int):
     except MissingConfigurationError as e:
         logger.critical(f"Task failed due to missing configuration: {e}")
         SourceSuggestion.objects.filter(id=suggestion_id).update(status='error', notes=f"Config error: {e}")
+    # ZMIANA: Obsługa błędu walidacji domeny
+    except RSSDiscoveryError as e:
+        logger.error(f"Could not process suggestion {suggestion_id} due to discovery error: {e}")
+        SourceSuggestion.objects.filter(id=suggestion_id).update(status='error', notes=str(e))
     except Exception as e:
         logger.critical(f"A critical error occurred for suggestion {suggestion_id}: {e}", exc_info=True)
         SourceSuggestion.objects.filter(id=suggestion_id).update(status='error', notes=f"Critical error: {e}")

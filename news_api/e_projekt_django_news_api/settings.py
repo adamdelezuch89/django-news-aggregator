@@ -15,6 +15,7 @@ https://docs.djangoproject.com/en/4.2/ref/settings/
 import os
 from pathlib import Path
 from django.core.management.utils import get_random_secret_key
+from datetime import timedelta
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -44,6 +45,7 @@ INSTALLED_APPS = [
     
     # Aplikacje firm trzecich
     'rest_framework',
+    'import_export',
 
     # Aplikacje lokalne
     'articles',
@@ -146,6 +148,14 @@ CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = 'UTC'
 
+# Celery Beat Schedule
+CELERY_BEAT_SCHEDULE = {
+    'check-all-active-sources-every-15-minutes': {
+        'task': 'sources.check_all_active_sources',
+        'schedule': timedelta(minutes=15),
+    },
+}
+
 
 # --- Suggestions App Configuration ---
 # Ustawienia dla procesu weryfikacji sugestii
@@ -188,3 +198,6 @@ LOGGING = {
         },
     },
 }
+
+# Import-Export settings
+IMPORT_EXPORT_USE_TRANSACTIONS = True

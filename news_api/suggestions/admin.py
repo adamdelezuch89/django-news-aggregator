@@ -7,14 +7,18 @@ from django.urls import path, reverse
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from urllib.parse import urlparse
+from import_export.admin import ImportExportModelAdmin
 
 from .models import SourceSuggestion, SuggestedFeed, BlockedDomain
 from .forms import SourceFromFeedFormSet
 from sources.models import Source
 from .tasks import verify_suggestion_task
+from .resources import BlockedDomainResource
+
 
 @admin.register(BlockedDomain)
-class BlockedDomainAdmin(admin.ModelAdmin):
+class BlockedDomainAdmin(ImportExportModelAdmin):
+    resource_class = BlockedDomainResource
     list_display = ('domain', 'reason', 'blocked_by', 'blocked_at')
     search_fields = ('domain',)
     readonly_fields = ('blocked_at',)

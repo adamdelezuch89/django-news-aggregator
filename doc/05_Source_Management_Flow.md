@@ -9,6 +9,12 @@ Proces zarządzania źródłami został zaprojektowany jako interaktywny, wieloe
 *   **Uzasadnienie:** Oddzielenie logiki sugestii (`suggestions`) od głównych danych (`sources`) jest kluczowe dla stabilności systemu. Nowe, potencjalnie błędne dane wejściowe są przetwarzane w izolowanym module. Rozbicie sugestii na `SourceSuggestion` (żądanie) i `SuggestedFeed` (wynik analizy kanału) pozwala na precyzyjne śledzenie procesu i prezentację szczegółowych wyników administratorowi. Celem jest umożliwienie świadomej, a nie w pełni zautomatyzowanej, aktywacji nowych źródeł, co znacząco podnosi jakość danych w systemie.
 *   **Rozróżnienie typów źródeł:** Przepływ opisany poniżej dotyczy przede wszystkim sugestii opartych o domeny, gdzie celem jest automatyczne odkrycie publicznie dostępnych kanałów RSS. Źródła typu API są konfigurowane w systemie bezpośrednio przez administratora.
 
+### 5.1.1 Bezpieczeństwo Procesu Weryfikacji
+
+Proces weryfikacji sugestii jest z perspektywy bezpieczeństwa **najbardziej krytycznym punktem w aplikacji**, ponieważ operuje na całkowicie surowych i niezaufanych danych wejściowych (domenach) dostarczonych przez klienta API.
+
+*   **Uzasadnienie:** Aby zapobiec wykorzystaniu tego przepływu do ataków na infrastrukturę (zgodnie z ryzykami opisanymi w dokumencie `04_Ingestion_Flow.md`), **wszystkie operacje sieciowe wykonywane w tle przez workera Celery podlegają tym samym, rygorystycznym zasadom bezpieczeństwa**. Obejmuje to zarówno wstępne zapytania w celu odkrycia kanałów RSS, jak i finalne pobranie ich treści do analizy. Każdy adres URL, zanim zostanie użyty, jest weryfikowany przez tę samą, scentralizowaną warstwę bezpieczeństwa, co gwarantuje ochronę na każdym etapie przetwarzania niezaufanej sugestii.
+
 ## 5.2 Szczegółowy Przepływ
 
 ### Krok 1: Przesłanie Sugestii przez API

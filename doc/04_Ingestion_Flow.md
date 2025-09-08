@@ -8,6 +8,12 @@ Proces został zaprojektowany z myślą o **maksymalnej prostocie i szybkości**
 
 *   **Uzasadnienie:** Wszystkie niezbędne metadane są pozyskiwane bezpośrednio ze źródła (kanału RSS lub odpowiedzi API) w momencie pobierania. Eliminuje to potrzebę dodatkowego, kosztownego procesu ekstrakcji danych z docelowych stron HTML, co znacząco redukuje złożoność, koszty infrastruktury (brak intensywnego użycia Browserless) i podatność na błędy sieciowe. Kluczowym elementem procesu jest deduplikacja, która zapewnia integralność danych.
 
+### 4.1.1 Bezpieczeństwo Procesu (Hardening)
+
+Kluczowym, niejawnym założeniem tego przepływu jest **bezpieczeństwo**. Ponieważ system regularnie komunikuje się z setkami zewnętrznych, potencjalnie niezaufanych serwerów, każda operacja sieciowa jest traktowana jako operacja podwyższonego ryzyka.
+
+*   **Uzasadnienie:** Bezpośrednie wykonywanie zapytań do adresów URL zapisanych w bazie danych stwarza krytyczne luki bezpieczeństwa, takie jak **Server-Side Request Forgery (SSRF)**, umożliwiające skanowanie wewnętrznej infrastruktury, oraz **Denial of Service (DoS)**, gdzie złośliwy serwer może zablokować zasoby aplikacji poprzez wysłanie zbyt dużej odpowiedzi lub brak odpowiedzi. Aby temu zapobiec, **każde wychodzące zapytanie HTTP w procesie pobierania przechodzi przez scentralizowaną warstwę walidacji**. Warstwa ta weryfikuje, czy docelowy adres IP jest publiczny, oraz narzuca ścisłe limity czasu odpowiedzi i maksymalnego rozmiaru pobieranych danych. Taka architektura zapewnia, że proces pobierania jest nie tylko wydajny, ale przede wszystkim odporny na ataki sieciowe.
+
 ## 4.2 Szczegółowy Przepływ
 
 ### Jednoetapowe Odkrywanie i Zapis
