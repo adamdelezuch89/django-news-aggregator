@@ -1,18 +1,72 @@
+version: '3.8'
+
 services:
+  db:
+    image: postgres:15
+    volumes:
+      - postgres_data:/var/lib/postgresql/data/
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB}
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+    env_file:
+      - ./.env
+
+  redis:
+    image: redis:7
+
+  api:
+    build: ./news_api
+    command: python manage.py runserver 0.0.0.0:8000
+    volumes:
+      - ./news_api:/app
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./.env
+    depends_on:
+      - db
+      - redis
+
+  worker:
+    build: ./news_api
+    command: sh -c "export DJANGO_SETTINGS_MODULE=e_projekt_django_news_api.settings && celery -A e_projekt_django_news_api worker -l info"
+    volumes:
+      - ./news_api:/app
+    env_file:
+      - ./.env
+    environment:
+      - DJANGO_SETTINGS_MODULE=e_projekt_django_news_api.settings
+    depends_on:
+      - redis
+      - db
+
+  beat:
+    build: ./news_api
+    command: sh -c "export DJANGO_SETTINGS_MODULE=e_projekt_django_news_api.settings && celery -A e_projekt_django_news_api beat -l info"
+    volumes:
+      - ./news_api:/app
+    env_file:
+      - ./.env
+    environment:
+      - DJANGO_SETTINGS_MODULE=e_projekt_django_news_api.settings
+    depends_on:
+      - redis
+
   litellm:
     image: ghcr.io/berriai/litellm:main-v1.76.1-nightly
     environment:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
-      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
-      - LITELLM_API_KEY=${LITELLM_MASTER_KEY}
       - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${LITELLM_DB}
     ports:
       - "${LITELLM_UI_PORT}:4000"
     volumes:
-      - ./backend/litellm-config/config.yaml:/app/config.yaml
+      - ./news_api/litellm_config/config.yaml:/app/config.yaml
     command: ["--config", "/app/config.yaml"]
     env_file:
-      - ./backend/.env
+      - ./.env
     depends_on:
       - db
 
@@ -22,6 +76,9 @@ services:
       - "${BROWSERLESS_EXTERNAL_PORT}:3000"
     restart: unless-stopped
     environment:
-      - CONNECTION_TIMEOUT=-1 
+      - CONNECTION_TIMEOUT=-1
       - TIMEOUT=30000
       - DEBUG=-*
+
+volumes:
+  postgres_data:

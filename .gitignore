@@ -1,4 +1,26 @@
-.dump-outputs
-.ai-tools
+# Środowisko
 .env
-legacy
+.dump-outputs/
+.ai-tools/
+legacy/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+pip-log.txt
+pip-delete-this-directory.txt
+.tox/
+.coverage
+.cache/
+nosetests.xml
+coverage.xml
+*.egg-info/
+.pytest_cache/
+
+# Docker
+docker-compose.override.yml
