@@ -1,0 +1,24 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+<div id="content-main">
+    <form method="post">
+        {% csrf_token %}
+        <h1>{% trans 'Masowe Dodawanie Sugestii Źródeł' %}</h1>
+        <fieldset class="module aligned wide">
+            <div class="form-row">
+                <div>
+                    <label for="id_domains">{% trans 'Domeny (jedna w każdej linii):' %}</label>
+                    <textarea name="domains" cols="80" rows="20" required id="id_domains" placeholder="example1.com&#10;example2.com&#10;example3.com"></textarea>
+                    <p class="help">{% trans 'Wprowadź domeny. System automatycznie pominie duplikaty, zablokowane domeny oraz domeny już istniejące jako źródła.' %}</p>
+                </div>
+            </div>
+        </fieldset>
+        <div class="submit-row">
+            <input type="submit" value="{% trans 'Dodaj Sugestie' %}" class="default" name="_save">
+            <a href="{% url 'admin:suggestions_sourcesuggestion_changelist' %}" class="deletelink">{% trans 'Anuluj' %}</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

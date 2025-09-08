@@ -153,13 +153,12 @@ Endpoint do przesyłania propozycji nowych źródeł do zindeksowania.
 ### Przesłanie nowej sugestii
 
 *   **Endpoint:** `POST /suggestions/`
-*   **Opis:** Tworzy nową sugestię źródła, która zostanie poddana manualnej weryfikacji przez administratora. Jeśli `rss_url` nie zostanie podany, system spróbuje go odnaleźć automatycznie.
+*   **Opis:** Tworzy nową sugestię domeny, która zostanie poddana manualnej weryfikacji przez administratora. System automatycznie spróbuje odnaleźć kanały RSS dla podanej domeny.
 *   **Uwierzytelnianie:** Wymagany klucz API.
 *   **Request Body:**
-    ``json
+    ```json
     {
       "domain": "nowy-portal-informacyjny.com",
-      "rss_url": "https://nowy-portal-informacyjny.com/feed.xml",
       "user_notes": "Bardzo dobre źródło informacji o technologii, proszę o dodanie."
     }
     ``
@@ -168,9 +167,11 @@ Endpoint do przesyłania propozycji nowych źródeł do zindeksowania.
     {
       "id": 1,
       "domain": "nowy-portal-informacyjny.com",
-      "status": "pending"
+      "status": "pending",
+      "user_notes": "Bardzo dobre źródło informacji o technologii, proszę o dodanie."
     }
-    ``*   **Error Response (400 Bad Request):**
+    ``
+*   **Error Response (400 Bad Request):**
     ``json
     {
       "domain": [

@@ -20,7 +20,7 @@ System został zaprojektowany z myślą o maksymalnej automatyzacji, odporności
 
 *   **Źródło (Source):** Portal informacyjny lub dostawca danych (np. API), z którego pobierane są artykuły. Każde źródło posiada typ, konfigurację (np. URL kanału RSS lub dane dostępowe do API), główny URL domeny, link do ikony oraz język.
 
-*   **Sugestia (Suggestion):** Propozycja nowego źródła przesłana przez API, zawierająca domenę oraz opcjonalnie bezpośredni link do kanału RSS. Podlega procesowi weryfikacji i aktywacji przez administratora. Zastosowanie modeli językowych (LLM) jest kluczowe w tym procesie do analizy struktury i języka dostarczonego kanału RSS.
+*   **Sugestia (SourceSuggestion):** Propozycja nowego źródła (domeny) przesłana przez API. Każda sugestia podlega asynchronicznemu procesowi weryfikacji, w ramach którego system próbuje odnaleźć jeden lub więcej kanałów RSS (`SuggestedFeed`). Wyniki tej weryfikacji, wraz ze zmapowaną przez LLM strukturą pól (tytuł, link, data publikacji itp.) i wykrytym językiem, są prezentowane administratorowi w dedykowanym interfejsie.
 
 ## 1.3 Główne Przepływy Danych
 
@@ -37,8 +37,8 @@ Ten przepływ został zaprojektowany z myślą o maksymalnej prostocie i wydajno
 Ten proces pozwala na kontrolowane dodawanie nowych źródeł do systemu.
 
 1.  **Żądanie API:** Zewnętrzny system wysyła sugestię, podając domenę i opcjonalnie bezpośredni URL do kanału RSS.
-2.  **Weryfikacja na żądanie:** Administrator, za pomocą panelu administracyjnego, uruchamia asynchroniczne zadanie weryfikacji. System używa podanego URL-a RSS lub, w przypadku jego braku, próbuje go automatycznie odnaleźć. Następnie analizuje kanał przy użyciu LLM.
-3.  **Aktywacja:** Administrator weryfikuje wyniki i jednym kliknięciem aktywuje nowe źródło, które od tego momentu jest uwzględniane w cyklu pobierania artykułów.
+2.  **Weryfikacja na żądanie:** Administrator, za pomocą panelu administracyjnego, uruchamia asynchroniczne zadanie weryfikacji. System analizuje podaną domenę w poszukiwaniu kanałów RSS i dla każdego znalezionego kanału używa LLM do analizy jego struktury i języka.
+3.  **Aktywacja:** Administrator w dedykowanym interfejsie przegląda listę zweryfikowanych kanałów RSS dla danej sugestii. Następnie wybiera, które z nich chce aktywować, może dostosować ich nazwy i jednym kliknięciem tworzy z nich nowe, aktywne obiekty `Source`.
 
 ## 1.4 Planowany Rozwój (Future Improvements)
 

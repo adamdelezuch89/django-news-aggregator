@@ -1,0 +1,102 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block extrahead %}{{ block.super }}
+<style>
+    .feed-form-container {
+        background-color: #202020;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        padding: 15px;
+        margin-bottom: 20px;
+    }
+    textarea[id$="-field_mappings_str"] {
+        width: 98% !important;
+        height: 250px !important;
+        color: #2e343a !important;
+        background-color: #fdfdfd !important;
+        border: 1px solid #ccc !important;
+        font-family: Consolas, "Liberation Mono", Menlo, Courier, monospace !important;
+        font-size: 13px !important;
+        white-space: pre !important;
+        overflow-wrap: normal !important;
+        overflow-x: auto !important;
+    }
+    /* NOWY STYL: Ustawia pola Nazwa i Język w jednej linii */
+    .inline-fields {
+        display: flex;
+        gap: 20px;
+    }
+    .inline-fields > div {
+        flex-grow: 1;
+    }
+    .inline-fields > div:last-child {
+        flex-grow: 0; /* Pole języka nie musi się rozciągać */
+    }
+</style>
+{% endblock %}
+
+
+{% block content %}
+<div id="content-main">
+    <form method="post">
+        {% csrf_token %}
+        <h1>{% blocktrans with domain=suggestion.domain %}Tworzenie źródeł z sugestii: {{ domain }}{% endblocktrans %}</h1>
+
+        {% if formset.non_form_errors %}
+            <p class="errornote">{% trans "Proszę poprawić poniższe błędy." %}</p>
+            {{ formset.non_form_errors }}
+        {% endif %}
+        
+        <fieldset class="module">
+            <h2>{% blocktrans count counter=formset.total_form_count %}Skonfiguruj źródło do utworzenia{% plural %}Skonfiguruj źródła do utworzenia ({{ counter }} znalezionych){% endblocktrans %}</h2>
+            {{ formset.management_form }}
+            {% for form in formset %}
+                <div class="feed-form-container">
+                    <h3 style="margin-top: 0;">
+                        {{ form.should_create }} 
+                        <label for="{{ form.should_create.id_for_label }}" style="font-size: 1.2em;">
+                            <strong>Feed:</strong> {{ form.feed_url }}
+                        </label>
+                    </h3>
+                    <hr>
+                    
+                    {% if form.errors %}
+                        <p class="errornote">Błędy w tym formularzu.</p>
+                    {% endif %}
+                    
+                    {{ form.suggested_feed_id }}
+                    
+                    <!-- ZMIANA: Dodajemy nową klasę do diva, aby ostylować pola -->
+                    <div class="form-row inline-fields">
+                        <div>
+                            <label for="{{ form.name.id_for_label }}" class="required">{{ form.name.label }}:</label>
+                            {{ form.name.errors }}
+                            {{ form.name }}
+                        </div>
+                        <div>
+                            <label for="{{ form.language.id_for_label }}" class="required">{{ form.language.label }}:</label>
+                            {{ form.language.errors }}
+                            {{ form.language }}
+                        </div>
+                    </div>
+                    
+                    <div class="form-row">
+                        <div>
+                            <label for="{{ form.field_mappings_str.id_for_label }}" class="required">{{ form.field_mappings_str.label }}:</label>
+                            {{ form.field_mappings_str.errors }}
+                            {{ form.field_mappings_str }}
+                            <p class="help">Struktura JSON zidentyfikowana przez LLM. Można ją edytować w razie potrzeby.</p>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </fieldset>
+        
+        <div class="submit-row">
+            <input type="submit" value="{% trans 'Utwórz Wybrane Źródła' %}" class="default" name="_save">
+            <a href="{% url 'admin:suggestions_sourcesuggestion_changelist' %}" class="deletelink">{% trans 'Anuluj' %}</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

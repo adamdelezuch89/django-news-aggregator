@@ -1,3 +1,5 @@
+# news_api/e_projekt_django_news_api/settings.py
+
 """
 Django settings for e_projekt_django_news_api project.
 
@@ -64,7 +66,7 @@ ROOT_URLCONF = 'e_projekt_django_news_api.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        'DIRS': [os.path.join(BASE_DIR, 'templates')],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -143,3 +145,46 @@ CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = 'UTC'
+
+
+# --- Suggestions App Configuration ---
+# Ustawienia dla procesu weryfikacji sugestii
+RSS_COMMON_PATHS = ['/rss', '/feed', '/rss.xml', '/feed.xml', '/atom.xml']
+RSS_DISCOVERY_TIMEOUT = 10  # sekundy
+RSS_DISCOVERY_USER_AGENT = 'NewsAggregatorBot/1.0 (+http://example.com/bot)'
+RSS_FEED_SIMILARITY_THRESHOLD = 0.8  # 80% podobieństwa do uznania za duplikat
+
+# Ustawienia dla Browserless
+BROWSERLESS_TIMEOUT_MULTIPLIER = 3 # timeout dla requestu do browserless = RSS_DISCOVERY_TIMEOUT * BROWSERLESS_TIMEOUT_MULTIPLIER
+BROWSERLESS_WAIT_UNTIL = 'networkidle2'
+
+# Ustawienia dla LiteLLM
+LITELLM_MAX_RETRIES = 2
+LITELLM_TEMPERATURE = 0.1
+LITELLM_MAX_TOKENS = 2048
+
+
+# --- LOGGING CONFIGURATION ---
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'verbose': {
+            'format': '[{asctime}] {levelname} [{name}:{lineno}] {message}',
+            'style': '{',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'verbose',
+        },
+    },
+    'loggers': {
+        # Główny logger dla wszystkich Twoich aplikacji
+        '': {
+            'handlers': ['console'],
+            'level': os.getenv('DJANGO_LOG_LEVEL', 'DEBUG'), # ZMIANA: Z INFO na DEBUG
+        },
+    },
+}
